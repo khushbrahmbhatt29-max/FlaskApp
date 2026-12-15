@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -28,17 +29,23 @@ jobs:
       - name: Build Docker image
         run: docker build -t flaskapp:v1 .
 
-      - name: Login to Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Tag and push Docker image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Login and publish Docker image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKER_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKER_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          docker tag flaskapp:v1 "$DOCKERHUB_USERNAME/flaskapp:latest"
-          docker push "$DOCKERHUB_USERNAME/flaskapp:latest"
+          if [ -z "$DOCKER_USERNAME" ]; then
+            echo "ERROR: Username secret is missing"
+            exit 1
+          fi
+
+          if [ -z "$DOCKER_TOKEN" ]; then
+            echo "ERROR: Token secret is missing"
+            exit 1
+          fi
+
+          echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USERNAME" --password-stdin
+
+          docker tag flaskapp:v1 "$DOCKER_USERNAME/flaskapp:latest"
+          docker push "$DOCKER_USERNAME/flaskapp:latest"
