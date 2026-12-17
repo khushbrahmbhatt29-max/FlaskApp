@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-test:
+  unit-tests:
     runs-on: ubuntu-latest
 
     steps:
@@ -23,8 +23,15 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run tests
+      - name: Run unit tests
         run: python -m pytest -v
+
+  docker-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Build Docker image
         run: docker build -t flaskapp:1.0 .
@@ -32,17 +39,37 @@ jobs:
       - name: Test Docker image
         run: docker run --rm flaskapp:1.0 python -m pytest -v
 
+      - name: Save Docker image
+        run: docker save flaskapp:1.0 -o flaskapp.tar
+
+      - name: Upload Docker image
+        uses: actions/upload-artifact@v4
+        with:
+          name: flaskapp-image
+          path: flaskapp.tar
+
+  docker-publish:
+    needs: [unit-tests, docker-build]
+    if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Docker image
+        uses: actions/download-artifact@v4
+        with:
+          name: flaskapp-image
+
+      - name: Load Docker image
+        run: docker load -i flaskapp.tar
+
       - name: Login to Docker Hub
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Tag Docker image
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: docker tag flaskapp:1.0 khushbarot29/flaskapp:1.0
 
       - name: Push Docker image
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: docker push khushbarot29/flaskapp:1.0
