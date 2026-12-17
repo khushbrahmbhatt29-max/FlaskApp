@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
@@ -68,8 +72,21 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Tag Docker image
+      - name: Tag Docker Hub image
         run: docker tag flaskapp:1.0 khushbarot29/flaskapp:1.0
 
-      - name: Push Docker image
+      - name: Push image to Docker Hub
         run: docker push khushbarot29/flaskapp:1.0
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag image for GHCR
+        run: docker tag flaskapp:1.0 ghcr.io/khushbrahmbhatt29-max/flaskapp:1.0
+
+      - name: Push image to GHCR
+        run: docker push ghcr.io/khushbrahmbhatt29-max/flaskapp:1.0
