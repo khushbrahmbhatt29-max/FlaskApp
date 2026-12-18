@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   unit-tests:
@@ -57,6 +56,10 @@ jobs:
     if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      packages: write
+
     steps:
       - name: Download Docker image
         uses: actions/download-artifact@v4
@@ -90,3 +93,30 @@ jobs:
 
       - name: Push image to GHCR
         run: docker push ghcr.io/khushbrahmbhatt29-max/flaskapp:1.0
+
+  email-notification:
+    needs: [unit-tests, docker-build]
+    if: always() && github.event_name != 'pull_request' && (needs.unit-tests.result == 'failure' || needs.docker-build.result == 'failure')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send failure notification
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: FlaskApp CI/CD Pipeline Failed
+          to: ${{ secrets.MAIL_TO }}
+          from: GitHub Actions
+          body: |
+            The FlaskApp CI/CD pipeline has failed.
+
+            Repository: ${{ github.repository }}
+            Branch: ${{ github.ref_name }}
+            Commit: ${{ github.sha }}
+
+            Please check the workflow:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
